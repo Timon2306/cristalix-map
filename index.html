@@ -732,7 +732,11 @@
         let drawn = 0;
         const maxDraw = 45000;
         const isSortedX = !!meta.gz;
-        const roughStep = (!useRad && scale < 0.30 && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
+        const viewW = Math.min(W, Math.max(1, wxMax - wxMin));
+        const viewH = Math.min(W, Math.max(1, wzMax - wzMin));
+        const estVis = totalPts * ((viewW * viewH) / (W * W));
+        const roughStep = (!useRad && estVis > maxDraw) ? Math.ceil(estVis / maxDraw) : 1;
+        const drawCap = (!useRad && roughStep > 1) ? totalPts : maxDraw;
         for (let idx = 0; idx < totalPts; idx += roughStep) {
           const i = idx * stride;
           const wx = arr[i], wy = arr[i + 1], wz = arr[i + 2];
@@ -760,7 +764,7 @@
             ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
             if (drawOutline) ctx.strokeRect(sx - r, sy - r, r * 2, r * 2);
           }
-          if (++drawn >= maxDraw) break;
+          if (++drawn >= drawCap) break;
         }
       }
 
@@ -966,7 +970,13 @@
         const useRad = radiusEnabled && filterRadius < 4100 && totalPts > 50000;
         const isSortedX = !!meta.gz;
         const maxDraw = 45000;
-        const roughStep = (!useRad && scale < 0.30 && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
+        const W = curWorld();
+        const [vwMin, vzMin] = screenToWorld(0, 0);
+        const [vwMax, vzMax] = screenToWorld(cv.width, cv.height);
+        const viewW = Math.min(W, Math.max(1, vwMax - vwMin));
+        const viewH = Math.min(W, Math.max(1, vzMax - vzMin));
+        const estVis = totalPts * ((viewW * viewH) / (W * W));
+        const roughStep = (!useRad && estVis > maxDraw) ? Math.ceil(estVis / maxDraw) : 1;
         for (let i = 0; i < totalPts; i += roughStep) {
           const o = i * stride;
           const wx = arr[o], wy = arr[o + 1], wz = arr[o + 2];

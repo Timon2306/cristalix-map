@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cristalix — 3D Портал в Энд</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0b0c; font-family: system-ui, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    .hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      pointer-events: none; gap: 8px; z-index: 10;
+    }
+    .pill {
+      pointer-events: auto;
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px;
+      background: rgba(16, 16, 18, 0.90); color: #e8e8ea;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+      padding: 6px 10px; font-size: 12px;
+    }
+    a.btn, button.btn, select.sel {
+      color: #e8e8ea; text-decoration: none;
+      background: #1d1d20; border: 1px solid #35353a;
+      border-radius: 7px; padding: 5px 9px; font-size: 12px; cursor: pointer;
+    }
+    a.btn:hover, button.btn:hover, select.sel:hover { background: #2a2a2f; border-color: #52525b; }
+    .eye-badge {
+      color: #4ade80; font-weight: 700;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      color: rgba(255,255,255,0.65); font-size: 18px; pointer-events: none; z-index: 8;
+      display: none; font-family: ui-monospace, monospace;
+    }
+    .bottom-left {
+      position: fixed; bottom: 12px; left: 12px;
+      background: rgba(16, 16, 18, 0.88); color: #d4d4d8;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+      padding: 6px 11px; font-size: 11px; font-family: ui-monospace, Consolas, monospace;
+      pointer-events: none;
+    }
+    .bottom-right {
+      position: fixed; bottom: 12px; right: 12px;
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(16, 16, 18, 0.88); color: #d4d4d8;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+      padding: 6px 11px; font-size: 11px;
+    }
+    .help-wrap { position: relative; }
+    .help-btn {
+      width: 24px; height: 24px; padding: 0; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 600; color: #a1a1aa;
+    }
+    .help-pop {
+      display: none; position: absolute; right: 0; bottom: 34px; width: 210px;
+      background: rgba(16, 16, 18, 0.96); color: #e4e4e7;
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      padding: 8px 10px; font-size: 11px; line-height: 1.65;
+      font-family: ui-monospace, Consolas, monospace;
+      pointer-events: none;
+    }
+    .help-wrap:hover .help-pop, .help-btn:focus + .help-pop { display: block; }
+  </style>
+</head>
+<body>
+  <div id="crosshair">+</div>
+  <div class="hud">
+    <div class="pill">
+      <a class="btn" href="index.html">← Карта</a>
+      <select class="sel" id="regionSelect"></select>
+      <button class="btn" id="btnCenter">Центр</button>
+      <span class="eye-badge" id="eyeBadge">—</span>
+    </div>
+    <div class="pill" id="status">Загрузка...</div>
+  </div>
+  <div class="bottom-left" id="posReadout">0 0 0  ·  18</div>
+  <div class="bottom-right">
+    <span>Y ≤</span>
+    <input id="clipSlider" type="range" min="-64" max="80" value="80" style="width:120px;accent-color:#e4e4e7;" />
+    <span id="clipVal" style="font-family:ui-monospace,Consolas,monospace;min-width:28px;text-align:right;">80</span>
+    <div class="help-wrap">
+      <button class="btn help-btn" type="button" aria-label="Управление">?</button>
+      <div class="help-pop">
+        ЛКМ — захват / обзор<br>
+        WASD — полёт<br>
+        Space / Shift — верх / низ<br>
+        Ctrl — ускорение<br>
+        Колёсико — скорость<br>
+        Esc — отпустить курсор
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const ATLAS_COLS = 16, ATLAS_ROWS = 16;
+    const UV_PAD = 0.0012;
+
+    const params = new URLSearchParams(location.search);
+    const regions = await (await fetch("data/voxels/regions.json")).json();
+    let activeId = params.get("r") || "portal_1";
+    if (!regions.some(r => r.id === activeId)) activeId = "portal_1";
+
+    const sel = document.getElementById("regionSelect");
+    for (const r of regions) {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = r.name;
+      if (r.id === activeId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener("change", () => {
+      location.search = `?r=${encodeURIComponent(sel.value)}`;
+    });
+
+    const manifest = await (await fetch(`data/voxels/${activeId}.json`)).json();
+    const ORIGIN = manifest.center.slice();
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0b0c);
+    scene.fog = new THREE.FogExp2(0x0b0b0c, 0.0040);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.15, 600);
+    camera.rotation.order = "YXZ";
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.localClippingEnabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // Y-slice cutaway plane
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 999);
+    const clipSlider = document.getElementById("clipSlider");
+    const clipVal = document.getElementById("clipVal");
+    function setClipY(worldY) {
+      clipVal.textContent = String(worldY);
+      clipPlane.constant = worldY - ORIGIN[1] + 0.05;
+    }
+    clipSlider.value = Math.min(80, ORIGIN[1] + 18);
+    setClipY(Number(clipSlider.value));
+    clipSlider.addEventListener("input", () => setClipY(Number(clipSlider.value)));
+
+    // --- True Minecraft Spectator Camera ---
+    let yaw = 0, pitch = -0.35;
+    let flySpeed = 18; // blocks/sec (adjusted by mouse wheel!)
+    let isLocked = false;
+    let isDragging = false, dragDist = 0, lastX = 0, lastY = 0;
+
+    function applyRot() {
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    }
+
+    function resetCamera() {
+      camera.position.set(0.5, 9.5, 13.5);
+      yaw = 0.0;
+      pitch = -0.58;
+      applyRot();
+    }
+    resetCamera();
+    document.getElementById("btnCenter").addEventListener("click", e => {
+      resetCamera();
+      e.currentTarget.blur();
+    });
+
+    const cv = renderer.domElement;
+    cv.addEventListener("click", () => {
+      if (!isLocked && dragDist < 5) cv.requestPointerLock?.();
+    });
+    document.addEventListener("pointerlockchange", () => {
+      isLocked = (document.pointerLockElement === cv);
+      document.getElementById("crosshair").style.display = isLocked ? "block" : "none";
+    });
+    document.addEventListener("mousemove", e => {
+      if (isLocked) {
+        yaw -= e.movementX * 0.0022;
+        pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch - e.movementY * 0.0022));
+        applyRot();
+      } else if (isDragging) {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        dragDist += Math.abs(dx) + Math.abs(dy);
+        yaw -= dx * 0.004;
+        pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch - dy * 0.004));
+        lastX = e.clientX; lastY = e.clientY;
+        applyRot();
+      }
+    });
+    cv.addEventListener("mousedown", e => { isDragging = true; dragDist = 0; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener("mouseup", () => { isDragging = false; });
+    window.addEventListener("wheel", e => {
+      e.preventDefault();
+      flySpeed = Math.max(4, Math.min(90, flySpeed * (e.deltaY < 0 ? 1.2 : 0.82)));
+    }, { passive: false });
+
+    // Load original procedural pixel-art atlas
+    const atlasTex = await new THREE.TextureLoader().loadAsync("data/voxels/atlas.png?v=3");
+    atlasTex.magFilter = THREE.NearestFilter;
+    atlasTex.minFilter = THREE.NearestFilter;
+    atlasTex.generateMipmaps = false;
+    atlasTex.colorSpace = THREE.SRGBColorSpace;
+    atlasTex.flipY = false;
+
+    const solidMat = new THREE.MeshBasicMaterial({
+      map: atlasTex, vertexColors: true, alphaTest: 0.45,
+      side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+    });
+    const waterMat = new THREE.MeshBasicMaterial({
+      map: atlasTex, vertexColors: true, transparent: true, opacity: 0.72,
+      depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+    });
+
+    // --- Render EXACT Eyes of Ender on every End Portal Frame ---
+    const frames = manifest.frames || [];
+    const eyesPlaced = frames.filter(f => f.eye).length;
+    document.getElementById("eyeBadge").textContent = `Очей: ${eyesPlaced} / ${frames.length || 12}`;
+    if (frames.length > 0) {
+      const emptyMat = new THREE.MeshBasicMaterial({ color: 0x334155, wireframe: true });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x22ff88 });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide });
+      for (const fr of frames) {
+        const fx = fr.x - ORIGIN[0] + 0.5;
+        const fy = fr.y - ORIGIN[1];
+        const fz = fr.z - ORIGIN[2] + 0.5;
+        if (fr.eye) {
+          // Glowing green Eye of Ender sitting right on top of the frame block!
+          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.46), eyeMat);
+          eye.position.set(fx, fy + 1.14, fz);
+          scene.add(eye);
+          // Tall subtle glow beacon so you spot placed eyes immediately
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.06, 6, 8),
+            new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.55 })
+          );
+          beam.position.set(fx, fy + 4.1, fz);
+          scene.add(beam);
+          const pad = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.44, 16), ringMat);
+          pad.rotation.x = -Math.PI / 2;
+          pad.position.set(fx, fy + 1.015, fz);
+          scene.add(pad);
+        } else {
+          // Subtle outline for empty frame slots
+          const box = new THREE.Mesh(new THREE.BoxGeometry(1.03, 1.03, 1.03), emptyMat);
+          box.position.set(fx, fy + 0.5, fz);
+          scene.add(box);
+        }
+      }
+    }
+
+    const FACES = [
+      { v: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], shade: 1.00 },
+      { v: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], shade: 0.56 },
+      { v: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], shade: 0.70 },
+      { v: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], shade: 0.70 },
+      { v: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], shade: 0.84 },
+      { v: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], shade: 0.84 },
+    ];
+    const QUAD_UV = [[0,1],[1,1],[1,0],[0,0]];
+
+    async function inflateZlib(buf) {
+      const ds = new DecompressionStream("deflate");
+      const stream = new Blob([buf]).stream().pipeThrough(ds);
+      return await new Response(stream).arrayBuffer();
+    }
+
+    function buildChunk(buf, px, pz, waterTile) {
+      const dv = new DataView(buf);
+      const faceCount = dv.getUint32(0, true);
+      const u8 = new Uint8Array(buf, 4);
+      let solidCnt = 0, waterCnt = 0;
+      for (let i = 0; i < faceCount; i++) {
+        const tid = u8[i * 8 + 6] | (u8[i * 8 + 7] << 8);
+        if (tid === waterTile) waterCnt++; else solidCnt++;
+      }
+      function make(count, isWater) {
+        if (!count) return null;
+        const pos = new Float32Array(count * 12);
+        const uv = new Float32Array(count * 8);
+        const col = new Float32Array(count * 12);
+        const idx = new Uint32Array(count * 6);
+        let vi = 0, ii = 0;
+        const bx = px * 64 - ORIGIN[0], bz = pz * 64 - ORIGIN[2], baseY = -64 - ORIGIN[1];
+        for (let i = 0; i < faceCount; i++) {
+          const o = i * 8;
+          const tid = u8[o + 6] | (u8[o + 7] << 8);
+          if ((tid === waterTile) !== isWater) continue;
+          const x = bx + u8[o], y = baseY + (u8[o + 1] | (u8[o + 2] << 8)), z = bz + u8[o + 3];
+          const f = FACES[u8[o + 4]], sh = f.shade;
+          const ct = tid % ATLAS_COLS, rt = Math.floor(tid / ATLAS_COLS);
+          const u0 = ct / ATLAS_COLS + UV_PAD, u1 = (ct + 1) / ATLAS_COLS - UV_PAD;
+          const v0 = rt / ATLAS_ROWS + UV_PAD, v1 = (rt + 1) / ATLAS_ROWS - UV_PAD;
+          const vs = vi / 3;
+          for (let k = 0; k < 4; k++) {
+            const p = f.v[k];
+            pos[vi] = x + p[0]; pos[vi + 1] = y + p[1]; pos[vi + 2] = z + p[2];
+            col[vi] = sh; col[vi + 1] = sh; col[vi + 2] = sh;
+            vi += 3;
+            const ui = (vs + k) * 2;
+            uv[ui] = QUAD_UV[k][0] ? u1 : u0;
+            uv[ui + 1] = QUAD_UV[k][1] ? v1 : v0;
+          }
+          idx[ii++] = vs; idx[ii++] = vs + 1; idx[ii++] = vs + 2;
+          idx[ii++] = vs; idx[ii++] = vs + 2; idx[ii++] = vs + 3;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        g.setIndex(new THREE.BufferAttribute(idx, 1));
+        g.computeBoundingSphere();
+        return new THREE.Mesh(g, isWater ? waterMat : solidMat);
+      }
+      return [make(solidCnt, false), make(waterCnt, true)];
+    }
+
+    const sections = manifest.sections.slice().sort((a, b) =>
+      Math.hypot(a.px * 64 + 32 - ORIGIN[0], a.pz * 64 + 32 - ORIGIN[2]) -
+      Math.hypot(b.px * 64 + 32 - ORIGIN[0], b.pz * 64 + 32 - ORIGIN[2])
+    );
+
+    const statusEl = document.getElementById("status");
+    let loaded = 0;
+    const total = sections.length;
+
+    (async () => {
+      let i = 0;
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (i < sections.length) {
+          const s = sections[i++];
+          try {
+            const comp = await (await fetch(`data/voxels/${s.file}`)).arrayBuffer();
+            const raw = await inflateZlib(comp);
+            const [sm, wm] = buildChunk(raw, s.px, s.pz, manifest.waterTile);
+            if (sm) scene.add(sm);
+            if (wm) scene.add(wm);
+          } catch (e) { console.error(e); }
+          loaded++;
+          if (loaded === total) {
+            statusEl.style.display = "none";
+          } else {
+            statusEl.textContent = `${loaded}/${total}`;
+          }
+        }
+      }));
+    })();
+
+    const keys = new Set();
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") e.preventDefault();
+      keys.add(e.code);
+    });
+    window.addEventListener("keyup", e => keys.delete(e.code));
+    window.addEventListener("blur", () => keys.clear());
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const posEl = document.getElementById("posReadout");
+    let prev = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+
+      // Exact Minecraft Spectator flight (WASD flies straight along look direction!)
+      const mult = keys.has("ControlLeft") || keys.has("ControlRight") ? 2.6 : 1.0;
+      const spd = flySpeed * mult * dt;
+      camera.getWorldDirection(fwd);
+      right.crossVectors(fwd, up).normalize();
+      if (keys.has("KeyW")) camera.position.addScaledVector(fwd, spd);
+      if (keys.has("KeyS")) camera.position.addScaledVector(fwd, -spd);
+      if (keys.has("KeyD")) camera.position.addScaledVector(right, spd);
+      if (keys.has("KeyA")) camera.position.addScaledVector(right, -spd);
+      if (keys.has("Space")) camera.position.y += spd;
+      if (keys.has("ShiftLeft") || keys.has("ShiftRight")) camera.position.y -= spd;
+
+      renderer.render(scene, camera);
+      posEl.textContent = `${Math.round(camera.position.x + ORIGIN[0])} ${Math.round(camera.position.y + ORIGIN[1])} ${Math.round(camera.position.z + ORIGIN[2])}  ·  ${Math.round(flySpeed)}`;
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

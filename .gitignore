@@ -1,0 +1,19 @@
+# OS & editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Python / temp / local artifacts
+__pycache__/
+*.py
+*.pyc
+*.pyo
+*.bat
+*.bak
+*.tmp
+*.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

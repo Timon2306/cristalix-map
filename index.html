@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Cristalix Vanilla — Карта 8192×8192</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0b0b0c;
+      --panel: #121214;
+      --panel2: #1b1b1e;
+      --border: #2c2c30;
+      --text: #e8e8ea;
+      --muted: #8c8c94;
+      --accent: #e4e4e7;
+      --warn: #facc15;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    #app { display: flex; width: 100%; height: 100%; }
+
+    /* Sidebar */
+    #sidebar {
+      width: 310px; min-width: 280px; height: 100%;
+      background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 20;
+      transition: transform 0.2s ease;
+    }
+    #sidebar.collapsed { display: none; }
+    .sb-head {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .sb-head h1 { font-size: 14px; margin: 0; font-weight: 700; }
+    .sb-head .sub { font-size: 11px; color: var(--muted); }
+    .sb-section { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .row { display: flex; gap: 6px; align-items: center; }
+    input[type="text"] {
+      width: 100%; padding: 7px 10px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--panel2);
+      color: var(--text); font-size: 12px; outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    button, .btn {
+      background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 6px 9px; font-size: 12px; cursor: pointer;
+      white-space: nowrap; transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #26262a; border-color: #424248; }
+    button.active { background: #2a2a2f; border-color: var(--accent); color: #ffffff; font-weight: 600; }
+    button.accent { background: #252529; border-color: #52525b; color: #f4f4f5; font-weight: 600; }
+    button.accent:hover { background: #323238; border-color: #a1a1aa; }
+
+    /* Quick jumps */
+    .jumps { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+    .jumps button { font-size: 11px; padding: 5px 6px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Portals mini list */
+    .portal-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    .portal-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 8px; border-radius: 6px; background: var(--panel2);
+      border: 1px solid transparent; font-size: 11px; cursor: pointer;
+    }
+    .portal-item:hover { border-color: #c084fc; }
+    .portal-item .coords { font-family: ui-monospace, Consolas, monospace; color: #e9d5ff; }
+    .portal-item .eyes { font-size: 10px; color: var(--muted); }
+
+    /* Block list */
+    #layersList {
+      flex: 1; overflow-y: auto; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .cat-title {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); margin: 10px 4px 4px;
+    }
+    .layer-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 8px; border-radius: 6px; cursor: pointer;
+      font-size: 12px; border: 1px solid transparent; user-select: none;
+    }
+    .layer-item:hover { background: var(--panel2); }
+    .layer-item.on { background: #232327; border-color: #52525b; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.45); }
+    .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lcnt { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: var(--muted); }
+
+    /* Viewport */
+    #main { flex: 1; position: relative; height: 100%; overflow: hidden; }
+    #cv2d, #gl3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    #gl3d { display: none; }
+
+    /* Top overlay bar */
+    #topbar {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none; z-index: 15; gap: 8px;
+    }
+    #topbar > * { pointer-events: auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(16, 16, 18, 0.90); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); border-radius: 9px; padding: 5px 8px;
+      font-size: 12px;
+    }
+    #coordsReadout {
+      position: absolute; bottom: 12px; left: 12px; z-index: 15;
+      font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+      background: rgba(16, 16, 18, 0.90); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 8px; pointer-events: none;
+    }
+    #heightCtrl {
+      position: absolute; bottom: 12px; right: 12px; z-index: 15;
+      display: none; align-items: center; gap: 8px; font-size: 11px;
+      background: rgba(16, 16, 18, 0.90); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 8px;
+    }
+    #toast {
+      position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%);
+      background: rgba(20, 20, 22, 0.96); border: 1px solid #52525b;
+      color: var(--text); padding: 7px 14px; border-radius: 8px;
+      font-size: 12px; z-index: 30; opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Nearest-10 panel */
+    #nearestBox {
+      display: none; position: absolute; top: 58px; right: 12px; width: 270px;
+      max-height: calc(100% - 120px); overflow-y: auto; z-index: 18;
+      background: rgba(16, 16, 18, 0.95); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      font-size: 11px;
+    }
+    #nearestBox .nb-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-weight: 700; margin-bottom: 6px; padding-bottom: 5px;
+      border-bottom: 1px solid var(--border); gap: 6px;
+    }
+    .nb-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      padding: 4px 6px; border-radius: 6px; background: var(--panel2); margin-bottom: 4px;
+      cursor: pointer; border: 1px solid transparent;
+    }
+    .nb-row:hover { border-color: var(--accent); }
+    .nb-coords { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
+    .nb-dist { color: var(--muted); font-size: 10px; }
+    .nb-btn {
+      padding: 2px 5px; font-size: 10px; border-radius: 4px;
+      background: #242428; border: 1px solid var(--border); color: var(--text);
+    }
+    .nb-btn.del { color: #fca5a5; }
+    .nb-btn.del:hover { border-color: #ef4444; background: #3f1d1d; }
+
+    /* Marker hover tooltip */
+    #markerTip {
+      display: none; position: absolute; z-index: 25; pointer-events: none;
+      background: rgba(14, 14, 16, 0.96); border: 1px solid #52525b;
+      color: var(--text); font-size: 11px; padding: 6px 10px; border-radius: 7px;
+      font-family: ui-monospace, Consolas, monospace;
+      white-space: pre-line; max-width: 260px; line-height: 1.4;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    }
+
+    /* Loading indicator */
+    #loadingBadge {
+      position: absolute; top: 54px; left: 50%; transform: translateX(-50%);
+      background: rgba(18, 18, 20, 0.94); border: 1px solid #52525b;
+      color: #e4e4e7; padding: 5px 12px; border-radius: 8px;
+      font-size: 12px; z-index: 25; display: none;
+    }
+
+    #btnCloseSidebar { display: none; }
+    @media (max-width: 720px) {
+      #sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: min(86vw, 310px); max-width: 310px; box-shadow: 0 0 36px rgba(0,0,0,0.75); z-index: 40; }
+      #btnCloseSidebar { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }
+      #topbar { top: 8px; left: 8px; right: 8px; flex-wrap: wrap; gap: 6px; }
+      .pill { padding: 4px 6px; gap: 4px; font-size: 11px; }
+      .pill button { padding: 6px 8px; font-size: 11px; }
+      #zoomControls { margin-left: auto; }
+      #zoomControls #btnFit { display: none; }
+      #zoomLabel { min-width: 34px !important; font-size: 11px; }
+      #coordsReadout { bottom: 8px; left: 8px; font-size: 11px; padding: 5px 8px; }
+      #nearestBox { top: auto; bottom: 44px; left: 8px; right: 8px; width: auto; max-height: 44vh; }
+      #fogLegend { bottom: 44px !important; right: 8px !important; font-size: 10px !important; }
+      #toast { bottom: 50px; max-width: 90vw; text-align: center; }
+      .layer-item { padding: 8px 10px; font-size: 13px; }
+      .portal-item { padding: 8px 10px; }
+      button, .btn { min-height: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sb-head">
+        <div>
+          <h1>Cristalix Vanilla</h1>
+          <div class="sub" id="sbSub">Карта 8192×8192 • 2D + 3D Порталы</div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button id="btnClearLayers" title="Сбросить слои">Сброс</button>
+          <button id="btnCloseSidebar" title="Закрыть меню">✕</button>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="row">
+          <input id="gotoInput" type="text" placeholder="X Z или X Y Z" />
+          <button id="btnGoto" class="accent">Go</button>
+          <button id="btnShareLink" title="Скопировать ссылку на позицию">URL</button>
+        </div>
+        <div class="jumps">
+          <button id="btnSpawnJump" data-jump="4096,4096">Спавн</button>
+          <button id="btnFitSide">Весь мир</button>
+          <button id="btnNearest" class="accent" style="grid-column:1 / -1;text-align:center;">Ближайшие 10</button>
+          <button id="btnRegions" style="grid-column:1 / -1;text-align:center;">Приваты (РГ)</button>
+          <button id="btnSlime">Слайм-чанки</button>
+          <button id="btnFuture">За 8k (туман)</button>
+        </div>
+        <div id="regionsWrap" style="display:none;margin-top:8px;">
+          <input id="rgSearch" type="text" placeholder="Поиск РГ или ника..." style="margin-bottom:5px;" />
+          <div id="rgList" class="portal-list" style="max-height:175px;overflow-y:auto;"></div>
+        </div>
+        <div id="owPortalsWrap">
+          <div class="cat-title" style="margin:10px 0 4px;">Порталы в Энд</div>
+          <div id="portalList" class="portal-list"></div>
+        </div>
+      </div>
+
+      <div class="sb-section" style="padding-bottom:8px;">
+        <input id="searchInput" type="text" placeholder="Поиск блока..." />
+        <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);">
+          <span style="white-space:nowrap;">Радиус:</span>
+          <input id="radiusSlider" type="range" min="100" max="4200" step="100" value="500" style="flex:1;accent-color:var(--accent);" />
+          <span id="radiusLabel" style="font-family:ui-monospace,Consolas,monospace;color:var(--text);min-width:46px;text-align:right;">500м</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px;">
+          <span id="activeCountText">Слоёв: 0</span>
+          <label style="cursor:pointer;display:flex;align-items:center;gap:4px;">
+            <input id="radiusEnabled" type="checkbox" checked style="accent-color:var(--accent);" />
+            только для &gt;50k
+          </label>
+        </div>
+      </div>
+
+      <div id="layersList"></div>
+    </aside>
+
+    <main id="main">
+      <canvas id="cv2d"></canvas>
+      <div id="gl3d"></div>
+
+      <div id="topbar">
+        <div class="pill">
+          <button id="btnToggleSidebar">☰ Слои</button>
+          <span style="width:1px;height:16px;background:var(--border);margin:0 2px;"></span>
+          <button id="btnDimOW" class="active">Верхний</button>
+          <button id="btnDimNether">Ад</button>
+          <button id="btnDimEnd">Энд</button>
+        </div>
+        <div class="pill" id="zoomControls">
+          <button id="btnZoomOut">−</button>
+          <span id="zoomLabel" style="font-family:ui-monospace,Consolas,monospace;min-width:44px;text-align:center;">100%</span>
+          <button id="btnZoomIn">+</button>
+          <button id="btnFit">Весь мир</button>
+        </div>
+      </div>
+
+      <div id="loadingBadge">Загрузка слоя...</div>
+      <div id="markerTip"></div>
+      <div id="nearestBox">
+        <div class="nb-head">
+          <span id="nbTitle">Ближайшие 10</span>
+          <div style="display:flex;gap:4px;">
+            <button id="btnResetHidden" class="nb-btn" title="Показать скрытые">↺</button>
+            <button id="btnCloseNb" class="nb-btn">✕</button>
+          </div>
+        </div>
+        <div id="nbList"></div>
+      </div>
+      <div id="coordsReadout">X: 4096 &nbsp; Y: 64 &nbsp; Z: 4096</div>
+      <div id="fogLegend" style="display:none;position:absolute;bottom:12px;right:12px;z-index:15;background:rgba(16,16,18,0.92);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:11px;flex-direction:column;gap:4px;">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">За 8k (32k×32k)</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="color:#c084fc;">◆</span> Крепости Энда</div>
+      </div>
+      <div id="toast">Скопировано</div>
+    </main>
+  </div>
+
+  <script type="module">
+    const WORLD = 8192;
+    const NETHER_SIZE = 1024;
+    const END_HALF = 4096;
+    const cv = document.getElementById("cv2d");
+    const ctx = cv.getContext("2d");
+    const glWrap = document.getElementById("gl3d");
+    const toastEl = document.getElementById("toast");
+    const loadBadge = document.getElementById("loadingBadge");
+
+    let mode = "2d";
+    let dim = "overworld"; // "overworld" | "nether" | "end"
+    const netherImg = new Image();
+    let netherLoaded = false;
+    netherImg.onload = () => { netherLoaded = true; if (dim === "nether") draw2D(); };
+    const endImg = new Image();
+    let endLoaded = false;
+    endImg.onload = () => { endLoaded = true; if (dim === "end") draw2D(); };
+    const endTiles = new Map();
+    function ensureEndTile(tx, ty) {
+      const key = `${tx}_${ty}`;
+      const existing = endTiles.get(key);
+      if (existing) return existing;
+      const entry = { img: new Image(), state: 0 };
+      endTiles.set(key, entry);
+      entry.img.onload = () => { entry.state = 1; scheduleDraw(); };
+      entry.img.onerror = () => { entry.state = 2; };
+      entry.img.src = `data/end/tiles/e_${tx}_${ty}.webp?v=2`;
+      return entry;
+    }
+    let indexData = [];
+    const netherIndexData = [
+      { id: "nether_debris", name: "Древние обломки", cat: "Ад (0..1024)", color: "#f97316", count: 4072, total: 6214, bin: true, gz: true, cluster: true, path: "data/nether/nether_debris.bin.gz" },
+      { id: "nether_gold", name: "Золотая руда (Ад)", cat: "Ад (0..1024)", color: "#facc15", count: 23918, total: 168898, bin: true, gz: true, cluster: true, path: "data/nether/nether_gold.bin.gz" },
+      { id: "nether_quartz", name: "Кварц (Ад)", cat: "Ад (0..1024)", color: "#e2e8f0", count: 51089, total: 488655, bin: true, gz: true, cluster: true, path: "data/nether/nether_quartz.bin.gz" },
+    ];
+    const endIndexData = [
+      { id: "end_cities", name: "Города Энда", cat: "Энд (-4096..4095)", color: "#c084fc", count: 74, total: 74, path: "data/end/end_cities.json" },
+      { id: "end_ships", name: "Корабли (элитры)", cat: "Энд (-4096..4095)", color: "#22d3ee", count: 37, total: 37, path: "data/end/end_ships.json" },
+      { id: "end_dragon_heads", name: "Головы дракона", cat: "Энд (-4096..4095)", color: "#e879f9", count: 37, total: 37, path: "data/end/end_dragon_heads.json" },
+      { id: "end_brewing", name: "Зельеварки (Энд)", cat: "Энд (-4096..4095)", color: "#2dd4bf", count: 37, total: 37, path: "data/end/end_brewing.json" },
+      { id: "end_chests", name: "Сундуки (Энд)", cat: "Энд (-4096..4095)", color: "#fbbf24", count: 274, total: 274, path: "data/end/end_chests.json" },
+      { id: "end_ender_chests", name: "Эндер-сундуки (Энд)", cat: "Энд (-4096..4095)", color: "#a855f7", count: 78, total: 78, path: "data/end/end_ender_chests.json" },
+    ];
+    let pois = null;
+    const owActive = new Set();
+    const netherActive = new Set();
+    const endActive = new Set();
+    let activeLayers = owActive;
+    const layerCache = new Map(); // id -> Int32Array/Int16Array flat [x,y,z,...]
+    function curIndex() {
+      if (dim === "nether") return netherIndexData;
+      if (dim === "end") return endIndexData;
+      return indexData;
+    }
+    function curWorld() { return dim === "nether" ? NETHER_SIZE : WORLD; }
+    function curMin() { return dim === "end" ? -END_HALF : 0; }
+
+    // Radius filter state
+    let radiusEnabled = true;
+    let filterRadius = 500; // world blocks from camera center (camX, camZ)
+
+    // Precomputed seed-derived overlays (zero seed stored in client!)
+    let showSlime = false;
+    let slimeMask = null; // Uint8Array(32768), 512x512 1-bit mask
+    let showFuture = false;
+    let futureData = null; // { min, max, strongholds }
+    let fogImg = new Image();
+    let fogLoaded = false;
+    let showRegions = false;
+    let regionsData = null; // [{ name, server, world, x, y, z, owner, officers, members }]
+    function curDimWorld() {
+      if (dim === "nether") return "the_nether";
+      if (dim === "end") return "the_end";
+      return "overworld";
+    }
+
+    // Personal hidden ("нету уже") points saved in browser localStorage
+    const HIDDEN_KEY = "cristalix_map_hidden_v1";
+    const hiddenSet = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]"));
+    function ptKey(id, x, y, z) { return `${id}:${x},${y},${z}`; }
+    function saveHidden() { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hiddenSet])); }
+
+    let hoveredMarker = null; // { id, name, x, y, z, color, sx, sy }
+    let refCoords = null; // { x, y, z } user's typed coords for nearest-10
+
+    // 2D Camera
+    const TILE_SIZE = 2048;
+    const TILE_COUNT = WORLD / TILE_SIZE; // 4x4 = 16 tiles (exact 8192x8192)
+    let camX = 4096, camZ = 4096, scale = 0.12; // pixels per world block
+    let mapImg = new Image();
+    let mapLoaded = false;
+    const tiles = new Map(); // "tx_ty" -> { img, state: 0=loading, 1=loaded, 2=err }
+    let rafDraw = 0;
+    function scheduleDraw() {
+      if (!rafDraw) rafDraw = requestAnimationFrame(() => { rafDraw = 0; draw2D(); });
+    }
+    function ensureTile(tx, ty) {
+      const key = `${tx}_${ty}`;
+      const existing = tiles.get(key);
+      if (existing) return existing;
+      const entry = { img: new Image(), state: 0 };
+      tiles.set(key, entry);
+      entry.img.onload = () => { entry.state = 1; scheduleDraw(); };
+      entry.img.onerror = () => { entry.state = 2; };
+      entry.img.src = `data/tiles/t_${tx}_${ty}.webp`;
+      return entry;
+    }
+    let heightPixels = null; // 1024x1024 Uint8Array for fast cursor Y lookup
+    let heightSize = 1024;
+    let heightImg = null;
+
+    // 3D state
+    let threeReady = false;
+    let threeCtx = null;
+    let reliefMult = 1.0; // true 1:1 Minecraft proportions!
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+    }
+
+    function copyCoords(x, y, z) {
+      const txt = `${Math.round(x)} ${Math.round(y)} ${Math.round(z)}`;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      showToast(`Скопировано: ${txt}`);
+    }
+
+    function getTerrainY(wx, wz) {
+      if (dim === "nether") return 64;
+      if (dim === "end") return 60;
+      if (!heightPixels) return 64;
+      const hs = heightSize;
+      const hx = Math.max(0, Math.min(hs - 1, Math.floor(wx / WORLD * hs)));
+      const hz = Math.max(0, Math.min(hs - 1, Math.floor(wz / WORLD * hs)));
+      return Math.round(heightPixels[hz * hs + hx] / 255 * 384 - 64);
+    }
+
+    function resize2D() {
+      const r = cv.parentElement.getBoundingClientRect();
+      cv.width = Math.max(1, Math.floor(r.width));
+      cv.height = Math.max(1, Math.floor(r.height));
+      if (mode === "2d") draw2D();
+    }
+
+    function fitWorld() {
+      const W = curWorld();
+      const M = curMin();
+      scale = Math.min(cv.width, cv.height) / W * 0.96;
+      camX = M + W / 2;
+      camZ = M + W / 2;
+      draw2D();
+    }
+
+    function jumpTo(wx, wz, zoomScale = 0.85) {
+      camX = wx; camZ = wz;
+      if (mode === "2d") {
+        scale = Math.max(scale, zoomScale);
+        draw2D();
+      } else if (threeReady && threeCtx) {
+        threeCtx.focus(wx, wz);
+      }
+    }
+
+    function worldToScreen(wx, wz) {
+      return [
+        cv.width / 2 + (wx - camX) * scale,
+        cv.height / 2 + (wz - camZ) * scale,
+      ];
+    }
+
+    function screenToWorld(sx, sy) {
+      return [
+        camX + (sx - cv.width / 2) / scale,
+        camZ + (sy - cv.height / 2) / scale,
+      ];
+    }
+
+    function draw2D() {
+      if (mode !== "2d") return;
+      ctx.fillStyle = "#0a0a0b";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+
+      const W = curWorld();
+      const M = curMin();
+      const [x0, z0] = worldToScreen(M, M);
+      const size = W * scale;
+
+      const [wxMin, wzMin] = screenToWorld(0, 0);
+      const [wxMax, wzMax] = screenToWorld(cv.width, cv.height);
+
+      if (dim === "end") {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        if (endLoaded) {
+          ctx.imageSmoothingEnabled = scale < 0.5;
+          ctx.drawImage(endImg, x0, z0, size, size);
+        }
+        if (scale >= 0.22) {
+          const tsPx = TILE_SIZE * scale;
+          const txMin = Math.max(0, Math.floor((wxMin + END_HALF) / TILE_SIZE));
+          const txMax = Math.min(TILE_COUNT - 1, Math.floor((wxMax + END_HALF) / TILE_SIZE));
+          const tyMin = Math.max(0, Math.floor((wzMin + END_HALF) / TILE_SIZE));
+          const tyMax = Math.min(TILE_COUNT - 1, Math.floor((wzMax + END_HALF) / TILE_SIZE));
+          ctx.imageSmoothingEnabled = scale < 0.65;
+          for (let ty = tyMin; ty <= tyMax; ty++) {
+            const sy0 = Math.floor(z0 + ty * tsPx);
+            const sy1 = Math.floor(z0 + (ty + 1) * tsPx);
+            for (let tx = txMin; tx <= txMax; tx++) {
+              const t = ensureEndTile(tx, ty);
+              if (t.state !== 1) continue;
+              const sx0 = Math.floor(x0 + tx * tsPx);
+              const sx1 = Math.floor(x0 + (tx + 1) * tsPx);
+              ctx.drawImage(t.img, sx0, sy0, sx1 - sx0, sy1 - sy0);
+            }
+          }
+        }
+        const estep = scale > 1.8 ? 100 : (scale > 0.7 ? 200 : (scale > 0.25 ? 500 : 1000));
+        ctx.strokeStyle = "rgba(192,132,252,0.14)";
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "rgba(216,180,254,0.65)";
+        ctx.font = "11px ui-monospace, Consolas, monospace";
+        for (let gx = Math.max(-END_HALF, Math.floor(wxMin / estep) * estep); gx <= Math.min(END_HALF, wxMax); gx += estep) {
+          const [sx] = worldToScreen(gx, 0);
+          ctx.beginPath(); ctx.moveTo(sx, Math.max(0, z0)); ctx.lineTo(sx, Math.min(cv.height, z0 + size)); ctx.stroke();
+          ctx.fillText(String(gx), sx + 3, Math.max(54, Math.min(cv.height - 20, z0 + 14)));
+        }
+        for (let gz = Math.max(-END_HALF, Math.floor(wzMin / estep) * estep); gz <= Math.min(END_HALF, wzMax); gz += estep) {
+          const [, sy] = worldToScreen(0, gz);
+          ctx.beginPath(); ctx.moveTo(Math.max(0, x0), sy); ctx.lineTo(Math.min(cv.width, x0 + size), sy); ctx.stroke();
+          ctx.fillText(String(gz), Math.max(6, Math.min(cv.width - 42, x0 + 4)), sy - 4);
+        }
+        ctx.strokeStyle = "rgba(192,132,252,0.55)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x0, z0, size, size);
+      } else if (dim === "nether") {
+        if (netherLoaded) {
+          ctx.imageSmoothingEnabled = scale < 0.7;
+          ctx.drawImage(netherImg, x0, z0, size, size);
+        } else {
+          ctx.fillStyle = "#140f12";
+          ctx.fillRect(x0, z0, size, size);
+        }
+        const nstep = scale > 2.5 ? 50 : (scale > 1.0 ? 100 : 200);
+        ctx.strokeStyle = "rgba(255,220,200,0.12)";
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "rgba(255,220,200,0.6)";
+        ctx.font = "11px ui-monospace, Consolas, monospace";
+        for (let gx = Math.max(0, Math.floor(wxMin / nstep) * nstep); gx <= Math.min(W, wxMax); gx += nstep) {
+          const [sx] = worldToScreen(gx, 0);
+          ctx.beginPath(); ctx.moveTo(sx, Math.max(0, z0)); ctx.lineTo(sx, Math.min(cv.height, z0 + size)); ctx.stroke();
+          ctx.fillText(String(gx), sx + 3, Math.max(54, Math.min(cv.height - 20, z0 + 14)));
+        }
+        for (let gz = Math.max(0, Math.floor(wzMin / nstep) * nstep); gz <= Math.min(W, wzMax); gz += nstep) {
+          const [, sy] = worldToScreen(0, gz);
+          ctx.beginPath(); ctx.moveTo(Math.max(0, x0), sy); ctx.lineTo(Math.min(cv.width, x0 + size), sy); ctx.stroke();
+          ctx.fillText(String(gz), Math.max(6, Math.min(cv.width - 42, x0 + 4)), sy - 4);
+        }
+        ctx.strokeStyle = "rgba(249,115,22,0.65)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x0, z0, size, size);
+      } else {
+      // Monochrome fog-of-war zone (-12288..20480 = 32k x 32k) around the 0..8192 world
+      if (showFuture) {
+        const fMin = futureData?.min ?? -12288;
+        const fMax = futureData?.max ?? 20480;
+        const fSpan = fMax - fMin;
+        const [fx0, fz0] = worldToScreen(fMin, fMin);
+        const fsize = fSpan * scale;
+        ctx.fillStyle = "#111113";
+        ctx.fillRect(fx0, fz0, fsize, fsize);
+        if (fogLoaded) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(fogImg, fx0, fz0, fsize, fsize);
+        }
+        // Subtle monochrome grid inside fog-of-war
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.lineWidth = 1;
+        const fstep = scale < 0.04 ? 4096 : (scale < 0.09 ? 2048 : 1024);
+        for (let gx = fMin; gx <= fMax; gx += fstep) {
+          const [sx] = worldToScreen(gx, 0);
+          ctx.beginPath(); ctx.moveTo(sx, Math.max(0, fz0)); ctx.lineTo(sx, Math.min(cv.height, fz0 + fsize)); ctx.stroke();
+        }
+        for (let gz = fMin; gz <= fMax; gz += fstep) {
+          const [, sy] = worldToScreen(0, gz);
+          ctx.beginPath(); ctx.moveTo(Math.max(0, fx0), sy); ctx.lineTo(Math.min(cv.width, fx0 + fsize), sy); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(255,255,255,0.25)";
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(fx0, fz0, fsize, fsize);
+        ctx.setLineDash([]);
+      }
+
+      // Draw fast overview first as backdrop
+      if (mapLoaded) {
+        ctx.imageSmoothingEnabled = scale < 0.5;
+        ctx.drawImage(mapImg, x0, z0, size, size);
+      }
+
+      // Draw exact 1:1 lossless 2048x2048 PNG tiles when zoomed in
+      if (scale >= 0.22) {
+        const tsPx = TILE_SIZE * scale;
+        const txMin = Math.max(0, Math.floor(wxMin / TILE_SIZE));
+        const txMax = Math.min(TILE_COUNT - 1, Math.floor(wxMax / TILE_SIZE));
+        const tyMin = Math.max(0, Math.floor(wzMin / TILE_SIZE));
+        const tyMax = Math.min(TILE_COUNT - 1, Math.floor(wzMax / TILE_SIZE));
+        ctx.imageSmoothingEnabled = scale < 0.65;
+        for (let ty = tyMin; ty <= tyMax; ty++) {
+          const sy0 = Math.floor(z0 + ty * tsPx);
+          const sy1 = Math.floor(z0 + (ty + 1) * tsPx);
+          for (let tx = txMin; tx <= txMax; tx++) {
+            const t = ensureTile(tx, ty);
+            if (t.state !== 1) continue;
+            const sx0 = Math.floor(x0 + tx * tsPx);
+            const sx1 = Math.floor(x0 + (tx + 1) * tsPx);
+            ctx.drawImage(t.img, sx0, sy0, sx1 - sx0, sy1 - sy0);
+          }
+        }
+      }
+
+      // Adaptive coordinate grid
+      const step = scale > 1.8 ? 100 : (scale > 0.7 ? 200 : (scale > 0.25 ? 500 : 1000));
+      ctx.strokeStyle = "rgba(220,232,248,0.16)";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "rgba(220,232,248,0.65)";
+      ctx.font = "11px ui-monospace, Consolas, monospace";
+
+      for (let gx = Math.max(0, Math.floor(wxMin / step) * step); gx <= Math.min(WORLD, wxMax); gx += step) {
+        const [sx] = worldToScreen(gx, 0);
+        ctx.beginPath(); ctx.moveTo(sx, Math.max(0, z0)); ctx.lineTo(sx, Math.min(cv.height, z0 + size)); ctx.stroke();
+        ctx.fillText(String(gx), sx + 3, Math.max(54, Math.min(cv.height - 20, z0 + 14)));
+      }
+      for (let gz = Math.max(0, Math.floor(wzMin / step) * step); gz <= Math.min(WORLD, wzMax); gz += step) {
+        const [, sy] = worldToScreen(0, gz);
+        ctx.beginPath(); ctx.moveTo(Math.max(0, x0), sy); ctx.lineTo(Math.min(cv.width, x0 + size), sy); ctx.stroke();
+        ctx.fillText(String(gz), Math.max(6, Math.min(cv.width - 42, x0 + 4)), sy - 4);
+      }
+
+      // World border
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0, z0, size, size);
+
+      // Slime chunks overlay (16x16 world chunks inside 0..8192)
+      if (showSlime && slimeMask && scale >= 0.09) {
+        const cx0 = Math.max(0, Math.floor(wxMin / 16));
+        const cx1 = Math.min(511, Math.floor(wxMax / 16));
+        const cz0 = Math.max(0, Math.floor(wzMin / 16));
+        const cz1 = Math.min(511, Math.floor(wzMax / 16));
+        const cpx = 16 * scale;
+        ctx.fillStyle = "rgba(74, 222, 128, 0.34)";
+        for (let cz = cz0; cz <= cz1; cz++) {
+          const row = cz * 512;
+          const sy = z0 + cz * cpx;
+          for (let cx = cx0; cx <= cx1; cx++) {
+            const idx = row + cx;
+            if ((slimeMask[idx >> 3] & (1 << (idx & 7))) !== 0) {
+              ctx.fillRect(x0 + cx * cpx, sy, Math.max(1, cpx - (cpx > 5 ? 0.6 : 0)), Math.max(1, cpx - (cpx > 5 ? 0.6 : 0)));
+            }
+          }
+        }
+      }
+
+      // Predicted future End Strongholds inside monochrome fog-of-war (outside 0..8192)
+      if (showFuture && futureData) {
+        for (const [bx, , bz] of futureData.strongholds) {
+          if (bx < wxMin - 40 || bx > wxMax + 40 || bz < wzMin - 40 || bz > wzMax + 40) continue;
+          const [sx, sy] = worldToScreen(bx, bz);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.beginPath();
+          ctx.moveTo(0, -6); ctx.lineTo(6, 0); ctx.lineTo(0, 6); ctx.lineTo(-6, 0);
+          ctx.closePath();
+          ctx.fillStyle = "#c084fc"; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = "#fff"; ctx.stroke();
+          ctx.restore();
+          if (scale >= 0.03) {
+            ctx.font = "bold 10px system-ui, sans-serif";
+            ctx.fillStyle = "#e9d5ff";
+            ctx.fillText("Энд", sx + 8, sy + 4);
+          }
+        }
+      }
+
+      }
+
+      // Draw active radius circle ONLY when a huge layer (>50k pts) is active
+      const idxArr = curIndex();
+      const hasHugeActive = [...activeLayers].some(id => {
+        const m = idxArr.find(x => x.id === id);
+        return m && m.count > 50000;
+      });
+      if (radiusEnabled && filterRadius < 4100 && hasHugeActive) {
+        const [cxS, czS] = worldToScreen(camX, camZ);
+        ctx.save();
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = "rgba(228, 228, 231, 0.50)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cxS, czS, filterRadius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw active block layers (radius filter applies ONLY to huge layers > 50,000 pts!)
+      const r2 = filterRadius * filterRadius;
+      for (const id of activeLayers) {
+        const arr = layerCache.get(id);
+        const meta = idxArr.find(x => x.id === id);
+        if (!arr || !meta) continue;
+        const stride = meta.cluster ? 4 : 3;
+        const totalPts = Math.floor(arr.length / stride);
+        const useRad = radiusEnabled && filterRadius < 4100 && totalPts > 50000;
+        ctx.fillStyle = meta.color;
+        const isSparse = totalPts <= 500;
+        const isMedium = !isSparse && totalPts <= 2500;
+        const baseR = isSparse
+          ? (scale < 0.16 ? 7.5 : (scale < 0.30 ? 6.0 : 5.0))
+          : (isMedium
+              ? (scale < 0.16 ? 5.0 : 4.0)
+              : Math.max(2.5, Math.min(5.5, scale > 0.6 ? 4.5 : 2.5)));
+        const drawOutline = isSparse || (isMedium && scale < 0.30);
+        if (drawOutline) {
+          ctx.strokeStyle = "#0a0a0b";
+          ctx.lineWidth = isSparse ? 2 : 1;
+        }
+        let drawn = 0;
+        const maxDraw = 25000;
+        const roughStep = (!useRad && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
+        for (let idx = 0; idx < totalPts; idx += roughStep) {
+          const i = idx * stride;
+          const wx = arr[i], wy = arr[i + 1], wz = arr[i + 2];
+          if (wx < wxMin - 20 || wx > wxMax + 20 || wz < wzMin - 20 || wz > wzMax + 20) continue;
+          if (useRad) {
+            const dx = wx - camX, dz = wz - camZ;
+            if (dx * dx + dz * dz > r2) continue;
+          }
+          if (hiddenSet.size && hiddenSet.has(ptKey(id, wx, wy, wz))) continue;
+          const cnt = stride === 4 ? arr[i + 3] : 1;
+          const r = (stride === 4 && cnt >= 4) ? baseR + (cnt >= 10 ? 1.8 : 0.9) : baseR;
+          const [sx, sy] = worldToScreen(wx, wz);
+          if (isSparse) {
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+            if (drawOutline) ctx.strokeRect(sx - r, sy - r, r * 2, r * 2);
+          }
+          if (++drawn >= maxDraw) break;
+        }
+      }
+
+      // Draw player regions (РГ) for active dimension
+      if (showRegions && regionsData) {
+        const wname = curDimWorld();
+        const rSize = scale < 0.14 ? 7 : 6;
+        for (const rg of regionsData) {
+          if (rg.world !== wname) continue;
+          if (rg.x < wxMin - 40 || rg.x > wxMax + 40 || rg.z < wzMin - 40 || rg.z > wzMax + 40) continue;
+          const [sx, sy] = worldToScreen(rg.x, rg.z);
+          ctx.fillStyle = "#fb923c";
+          ctx.fillRect(sx - rSize, sy - rSize, rSize * 2, rSize * 2);
+          ctx.strokeStyle = "#0a0a0b";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx - rSize, sy - rSize, rSize * 2, rSize * 2);
+          if (scale >= 0.11) {
+            ctx.font = "bold 10px system-ui, sans-serif";
+            const lbl = rg.name;
+            const tw = ctx.measureText(lbl).width;
+            ctx.fillStyle = "rgba(12,12,14,0.88)";
+            ctx.fillRect(sx + rSize + 3, sy - 7, tw + 6, 14);
+            ctx.fillStyle = "#fed7aa";
+            ctx.fillText(lbl, sx + rSize + 6, sy + 3);
+          }
+        }
+      }
+
+      // Highlight hovered marker with crisp ring
+      if (hoveredMarker) {
+        const [hx, hy] = worldToScreen(hoveredMarker.x, hoveredMarker.z);
+        ctx.beginPath(); ctx.arc(hx, hy, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      // Highlight user's reference point if set
+      if (refCoords) {
+        const [rx, ry] = worldToScreen(refCoords.x, refCoords.z);
+        ctx.beginPath(); ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(rx, ry, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#e4e4e7"; ctx.fill();
+      }
+
+      // Always draw POIs (Spawn, 5 End Portals) in Overworld only
+      if (dim === "overworld" && pois) {
+        for (const p of pois.end_portals) {
+          const [sx, sy] = worldToScreen(p.x, p.z);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.beginPath();
+          ctx.moveTo(0, -8); ctx.lineTo(8, 0); ctx.lineTo(0, 8); ctx.lineTo(-8, 0);
+          ctx.closePath();
+          ctx.fillStyle = "#c084fc";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.restore();
+          if (scale >= 0.09) {
+            const lbl = `Энд (${p.eyes}/12)`;
+            ctx.font = "bold 11px system-ui, sans-serif";
+            const tw = ctx.measureText(lbl).width;
+            ctx.fillStyle = "rgba(15,19,26,0.88)";
+            ctx.fillRect(sx + 10, sy - 9, tw + 8, 17);
+            ctx.strokeStyle = "#c084fc";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sx + 10, sy - 9, tw + 8, 17);
+            ctx.fillStyle = "#f3e8ff";
+            ctx.fillText(lbl, sx + 14, sy + 4);
+          }
+        }
+        if (pois.spawn) {
+          const p = pois.spawn;
+          const [sx, sy] = worldToScreen(p.x, p.z);
+          ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.fillStyle = p.color; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = "#0b0f16"; ctx.stroke();
+          ctx.font = "bold 11px system-ui, sans-serif";
+          ctx.fillStyle = "#fff";
+          ctx.fillText("Спавн", sx + 9, sy + 4);
+        }
+      }
+
+      document.getElementById("zoomLabel").textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    // Load layer lazily (supports compact Int16 .bin for FULL million-point ore layers!)
+    async function toggleLayer(id) {
+      if (activeLayers.has(id)) {
+        activeLayers.delete(id);
+      } else {
+        if (!layerCache.has(id)) {
+          const meta = curIndex().find(x => x.id === id);
+          const bpe = meta && meta.gz ? 3 : (meta && meta.cluster ? 8 : 6);
+          loadBadge.textContent = meta && meta.bin ? `Загрузка ${meta.name} (${(meta.count*bpe/1024/1024).toFixed(1)} МБ)...` : "Загрузка слоя...";
+          loadBadge.style.display = "block";
+          try {
+            if (meta && meta.gz) {
+              const res = await fetch(meta.path || `data/bin/${id}.bin.gz`);
+              const ds = new DecompressionStream("gzip");
+              const ab = await new Response(res.body.pipeThrough(ds)).arrayBuffer();
+              const dv = new DataView(ab);
+              const n = dv.getUint32(0, true);
+              const dx = new Int16Array(ab, 4, n);
+              const dy = new Int16Array(ab, 4 + n * 2, n);
+              const dz = new Int16Array(ab, 4 + n * 4, n);
+              const cc = new Int16Array(ab, 4 + n * 6, n);
+              const out = new Int16Array(n * 4);
+              let x = 0, y = 0, z = 0;
+              for (let i = 0; i < n; i++) {
+                x = (x + dx[i]) << 16 >> 16;
+                y = (y + dy[i]) << 16 >> 16;
+                z = (z + dz[i]) << 16 >> 16;
+                const o = i * 4;
+                out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = cc[i];
+              }
+              layerCache.set(id, out);
+            } else if (meta && meta.bin) {
+              const res = await fetch(meta.path || `data/bin/${id}.bin`);
+              const buf = await res.arrayBuffer();
+              layerCache.set(id, new Int16Array(buf));
+            } else {
+              const res = await fetch(meta?.path || `data/blocks/${id}.json`);
+              const flat = await res.json();
+              layerCache.set(id, new Int32Array(flat));
+            }
+          } catch (e) {
+            showToast("Не удалось загрузить слой");
+            loadBadge.style.display = "none";
+            loadBadge.textContent = "Загрузка слоя...";
+            return;
+          }
+          loadBadge.style.display = "none";
+          loadBadge.textContent = "Загрузка слоя...";
+        }
+        activeLayers.add(id);
+      }
+      renderLayerList();
+      draw2D();
+      if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+    }
+
+    function renderLayerList() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const wrap = document.getElementById("layersList");
+      wrap.innerHTML = "";
+      document.getElementById("activeCountText").textContent = `Слоёв: ${activeLayers.size}`;
+
+      const cats = new Map();
+      for (const item of curIndex()) {
+        if (q && !item.name.toLowerCase().includes(q) && !item.id.toLowerCase().includes(q)) continue;
+        if (!cats.has(item.cat)) cats.set(item.cat, []);
+        cats.get(item.cat).push(item);
+      }
+
+      for (const [cat, items] of cats) {
+        const h = document.createElement("div");
+        h.className = "cat-title";
+        h.textContent = `${cat} (${items.length})`;
+        wrap.appendChild(h);
+        for (const it of items) {
+          const on = activeLayers.has(it.id);
+          const row = document.createElement("div");
+          row.className = "layer-item" + (on ? " on" : "");
+          const cntText = it.total > it.count ? `${it.count}/${it.total}` : `${it.count}`;
+          row.innerHTML = `<span class="dot" style="background:${it.color}"></span><span class="lname" title="${it.name}">${it.name}</span><span class="lcnt">${cntText}</span>`;
+          row.addEventListener("click", () => toggleLayer(it.id));
+          wrap.appendChild(row);
+        }
+      }
+    }
+
+    function renderPortalList() {
+      const el = document.getElementById("portalList");
+      el.innerHTML = "";
+      if (!pois) return;
+      pois.end_portals.forEach((p, idx) => {
+        const div = document.createElement("div");
+        div.className = "portal-item";
+        div.innerHTML = `<span class="coords">${p.x} ${p.y} ${p.z}</span><span style="display:flex;align-items:center;gap:5px;"><span class="eyes">${p.eyes}/12</span><a class="nb-btn" href="voxel3d.html?r=portal_${idx + 1}" style="text-decoration:none;color:#e9d5ff;" title="Открыть в 3D">3D</a></span>`;
+        div.title = p.note;
+        div.addEventListener("click", ev => {
+          if (ev.target.tagName === "A") return;
+          jumpTo(p.x, p.z, 1.1);
+          copyCoords(p.x, p.y, p.z);
+        });
+        el.appendChild(div);
+      });
+    }
+
+    function findNearestMarkerAt(sx, sy, maxPx = 12) {
+      let best = null, bestD = maxPx;
+      const [wxM, wzM] = screenToWorld(sx, sy);
+      const wRad = (maxPx + 6) / scale;
+      const r2 = filterRadius * filterRadius;
+      for (const id of activeLayers) {
+        const arr = layerCache.get(id);
+        const meta = curIndex().find(x => x.id === id);
+        if (!arr || !meta) continue;
+        const stride = meta.cluster ? 4 : 3;
+        const totalPts = Math.floor(arr.length / stride);
+        const useRad = radiusEnabled && filterRadius < 4100 && totalPts > 50000;
+        for (let i = 0; i < totalPts; i++) {
+          const o = i * stride;
+          const wx = arr[o], wy = arr[o + 1], wz = arr[o + 2];
+          if (Math.abs(wx - wxM) > wRad || Math.abs(wz - wzM) > wRad) continue;
+          if (useRad) {
+            const dxr = wx - camX, dzr = wz - camZ;
+            if (dxr * dxr + dzr * dzr > r2) continue;
+          }
+          if (hiddenSet.size && hiddenSet.has(ptKey(id, wx, wy, wz))) continue;
+          const [px, py] = worldToScreen(wx, wz);
+          const d = Math.hypot(px - sx, py - sy);
+          if (d < bestD) {
+            bestD = d;
+            const cnt = stride === 4 ? arr[o + 3] : 0;
+            best = { id, name: meta.name, x: wx, y: wy, z: wz, color: meta.color, cnt };
+          }
+        }
+      }
+      // Also check visible player regions (РГ) for rich hover tooltip & click copy
+      if (showRegions && regionsData) {
+        const wname = curDimWorld();
+        for (const rg of regionsData) {
+          if (rg.world !== wname) continue;
+          if (Math.abs(rg.x - wxM) > wRad || Math.abs(rg.z - wzM) > wRad) continue;
+          const [px, py] = worldToScreen(rg.x, rg.z);
+          const d = Math.hypot(px - sx, py - sy);
+          if (d < bestD) {
+            bestD = d;
+            const lines = [`РГ ${rg.name}`];
+            if (rg.owner) lines.push(`Владелец: ${rg.owner}`);
+            if (rg.officers) lines.push(`Оф.: ${rg.officers}`);
+            if (rg.members) lines.push(`Уч.: ${rg.members}`);
+            best = { id: "rg_" + rg.name, name: lines.join("\n"), x: rg.x, y: rg.y, z: rg.z, color: "#fb923c" };
+          }
+        }
+      }
+      // Also check visible future End Strongholds inside fog-of-war for hover/click copy
+      if (dim === "overworld" && showFuture && futureData) {
+        for (const [wx, wy, wz] of futureData.strongholds) {
+          if (Math.abs(wx - wxM) > wRad || Math.abs(wz - wzM) > wRad) continue;
+          const [px, py] = worldToScreen(wx, wz);
+          const d = Math.hypot(px - sx, py - sy);
+          if (d < bestD) {
+            bestD = d;
+            best = { id: "fog_strongholds", name: "Крепость Энда", x: wx, y: wy, z: wz, color: "#c084fc" };
+          }
+        }
+      }
+      return best;
+    }
+
+    function parseRefInput() {
+      const raw = document.getElementById("gotoInput").value.trim();
+      const parts = raw.split(/[\s,;]+/).map(Number);
+      if (parts.length === 3 && !parts.some(Number.isNaN)) return { x: parts[0], y: parts[1], z: parts[2] };
+      if (parts.length === 2 && !parts.some(Number.isNaN)) return { x: parts[0], y: getTerrainY(parts[0], parts[1]), z: parts[1] };
+      return { x: Math.round(camX), y: getTerrainY(camX, camZ), z: Math.round(camZ) };
+    }
+
+    function showNearest10() {
+      if (activeLayers.size === 0) {
+        showToast("Выберите хотя бы один слой");
+        return;
+      }
+      refCoords = parseRefInput();
+      const rx = refCoords.x, ry = refCoords.y, rz = refCoords.z;
+      const top = []; // keep sorted ascending by 3D distance, max 10
+      for (const id of activeLayers) {
+        const arr = layerCache.get(id);
+        const meta = curIndex().find(x => x.id === id);
+        if (!arr || !meta) continue;
+        const stride = meta.cluster ? 4 : 3;
+        const n = Math.floor(arr.length / stride);
+        let worst = top.length === 10 ? top[9].d2 : Infinity;
+        for (let i = 0; i < n; i++) {
+          const o = i * stride;
+          const wx = arr[o], wy = arr[o + 1], wz = arr[o + 2];
+          const dx = wx - rx, dy = wy - ry, dz = wz - rz;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= worst) continue;
+          if (hiddenSet.size && hiddenSet.has(ptKey(id, wx, wy, wz))) continue;
+          const cnt = stride === 4 ? arr[o + 3] : 0;
+          top.push({ id, name: meta.name, color: meta.color, x: wx, y: wy, z: wz, d2, cnt });
+          top.sort((a, b) => a.d2 - b.d2);
+          if (top.length > 10) top.pop();
+          worst = top.length === 10 ? top[9].d2 : Infinity;
+        }
+      }
+
+      const box = document.getElementById("nearestBox");
+      const list = document.getElementById("nbList");
+      document.getElementById("nbTitle").textContent = `Ближайшие 10 от ${rx} ${ry} ${rz}`;
+      list.innerHTML = "";
+      box.style.display = "block";
+      if (top.length === 0) {
+        list.innerHTML = `<div style="color:var(--muted);">Ничего не найдено</div>`;
+        return;
+      }
+      for (const it of top) {
+        const dist = Math.sqrt(it.d2).toFixed(0);
+        const dy = it.y - ry;
+        const dyTxt = dy >= 0 ? `+${dy}y` : `${dy}y`;
+        const row = document.createElement("div");
+        row.className = "nb-row";
+        row.innerHTML = `
+          <div style="min-width:0;flex:1;">
+            <div class="nb-coords"><span style="color:${it.color};">●</span> ${it.x} ${it.y} ${it.z}${it.cnt ? ` <span style="color:var(--text);">×${it.cnt}</span>` : ""}</div>
+            <div class="nb-dist">${dist}м (${dyTxt}) • ${it.name}</div>
+          </div>
+          <button class="nb-btn" data-act="copy" title="Скопировать">Коп.</button>
+          <button class="nb-btn del" data-act="hide" title="Скрыть">✕</button>
+        `;
+        row.addEventListener("click", ev => {
+          const act = ev.target?.dataset?.act;
+          if (act === "hide") {
+            hiddenSet.add(ptKey(it.id, it.x, it.y, it.z));
+            saveHidden();
+            showToast(`Скрыто: ${it.x} ${it.y} ${it.z}`);
+            showNearest10();
+            draw2D();
+            if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+            return;
+          }
+          copyCoords(it.x, it.y, it.z);
+          jumpTo(it.x, it.z, Math.max(scale, 1.4));
+        });
+        list.appendChild(row);
+      }
+      jumpTo(rx, rz, Math.max(scale, 0.9));
+    }
+
+    // 2D Interactions (with 2-finger pinch-to-zoom for phones!)
+    const tipEl = document.getElementById("markerTip");
+    let drag2d = false, moved2d = false, lastX = 0, lastY = 0;
+    const activePtrs = new Map(); // pointerId -> {x, y}
+    let lastPinchDist = 0;
+    cv.addEventListener("pointerdown", e => {
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      cv.setPointerCapture(e.pointerId);
+      if (activePtrs.size === 2) {
+        drag2d = false;
+        const pts = [...activePtrs.values()];
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        tipEl.style.display = "none";
+        return;
+      }
+      drag2d = true; moved2d = false; lastX = e.clientX; lastY = e.clientY;
+    });
+    cv.addEventListener("pointermove", e => {
+      const r = cv.getBoundingClientRect();
+      if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePtrs.size === 2) {
+        const pts = [...activePtrs.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const midX = (pts[0].x + pts[1].x) / 2 - r.left;
+        const midY = (pts[0].y + pts[1].y) / 2 - r.top;
+        if (lastPinchDist > 4 && dist > 4) {
+          const [wxB, wzB] = screenToWorld(midX, midY);
+          scale = Math.max(0.015, Math.min(12.0, scale * (dist / lastPinchDist)));
+          const [wxA, wzA] = screenToWorld(midX, midY);
+          camX += wxB - wxA;
+          camZ += wzB - wzA;
+          scheduleDraw();
+        }
+        lastPinchDist = dist;
+        return;
+      }
+      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      const [wx, wz] = screenToWorld(sx, sy);
+      const wy = getTerrainY(wx, wz);
+      document.getElementById("coordsReadout").textContent =
+        `X: ${Math.round(wx)}   Y: ${wy}   Z: ${Math.round(wz)}`;
+      if (drag2d) {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 2) moved2d = true;
+        camX -= dx / scale;
+        camZ -= dy / scale;
+        lastX = e.clientX; lastY = e.clientY;
+        tipEl.style.display = "none";
+        draw2D();
+        return;
+      }
+      // Hover exact marker
+      const found = findNearestMarkerAt(sx, sy, 12);
+      const changed = (found?.x !== hoveredMarker?.x || found?.y !== hoveredMarker?.y || found?.z !== hoveredMarker?.z || found?.id !== hoveredMarker?.id);
+      hoveredMarker = found;
+      if (found) {
+        tipEl.style.display = "block";
+        tipEl.textContent = `${found.name}${found.cnt ? ` ×${found.cnt}` : ""}\n${found.x} ${found.y} ${found.z}`;
+        tipEl.style.left = `${Math.max(8, Math.min(cv.width - 268, sx + 14))}px`;
+        tipEl.style.top = `${Math.max(54, Math.min(cv.height - 96, sy - 28))}px`;
+        cv.style.cursor = "pointer";
+      } else {
+        tipEl.style.display = "none";
+        cv.style.cursor = "grab";
+      }
+      if (changed) draw2D();
+    });
+    function endPtr(e) {
+      const wasSingle = activePtrs.size === 1;
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size < 2) lastPinchDist = 0;
+      if (wasSingle && drag2d && !moved2d) {
+        const r = cv.getBoundingClientRect();
+        const sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const found = findNearestMarkerAt(sx, sy, 16);
+        if (found) {
+          copyCoords(found.x, found.y, found.z);
+        } else {
+          const [wx, wz] = screenToWorld(sx, sy);
+          copyCoords(wx, getTerrainY(wx, wz), wz);
+        }
+      }
+      if (activePtrs.size === 0) drag2d = false;
+    }
+    cv.addEventListener("pointerup", endPtr);
+    cv.addEventListener("pointercancel", endPtr);
+    cv.addEventListener("wheel", e => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      const [wxBefore, wzBefore] = screenToWorld(sx, sy);
+      const factor = e.deltaY < 0 ? 1.25 : 0.8;
+      scale = Math.max(0.015, Math.min(12.0, scale * factor));
+      const [wxAfter, wzAfter] = screenToWorld(sx, sy);
+      camX += wxBefore - wxAfter;
+      camZ += wzBefore - wzAfter;
+      draw2D();
+    }, { passive: false });
+
+    // 3D Terrain Mode (Three.js ESM)
+    async function init3D() {
+      if (threeReady) return;
+      loadBadge.textContent = "Загрузка 3D-движка...";
+      loadBadge.style.display = "block";
+      try {
+        const THREE = await import("three");
+        const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b0f17);
+        scene.fog = new THREE.FogExp2(0x0b0f17, 0.00038);
+
+        const w = glWrap.clientWidth || window.innerWidth;
+        const h = glWrap.clientHeight || window.innerHeight;
+        const camera = new THREE.PerspectiveCamera(50, w / h, 2, 5000);
+        camera.position.set(160, 360, 480);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(w, h);
+        glWrap.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.maxPolarAngle = Math.PI * 0.49;
+        controls.minDistance = 20;
+        controls.maxDistance = 2200;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+        const sun = new THREE.DirectionalLight(0xfff5e0, 1.05);
+        sun.position.set(500, 900, 350);
+        scene.add(sun);
+        const hemi = new THREE.HemisphereLight(0x9ac8ff, 0x2a3545, 0.35);
+        scene.add(hemi);
+
+        // Load albedo pixels so we can color TRUE CUBIC MINECRAFT VOXELS!
+        const mapCanvas = document.createElement("canvas");
+        const GRID = 240; // 240x240 = 57,600 crisp cubes in 1 draw call (60 FPS!)
+        mapCanvas.width = GRID; mapCanvas.height = GRID;
+        const mctx = mapCanvas.getContext("2d");
+        mctx.imageSmoothingEnabled = false;
+        const colorImg = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = "data/map_4096_3d.jpg";
+        });
+        mctx.drawImage(colorImg, 0, 0, GRID, GRID);
+        const colData = mctx.getImageData(0, 0, GRID, GRID).data;
+
+        const SIZE = 1024; // 1 scene unit = 8 world blocks
+        const CELL = SIZE / GRID;
+        const toScene = (wx, wy, wz) => [
+          (wx / WORLD - 0.5) * SIZE,
+          ((wy + 64) / 384 * 48) * reliefMult,
+          (wz / WORLD - 0.5) * SIZE,
+        ];
+
+        // Sample heights at GRID x GRID
+        const ys = new Float32Array(GRID * GRID);
+        const rgbArr = new Uint8Array(GRID * GRID * 3);
+        for (let gz = 0; gz < GRID; gz++) {
+          for (let gx = 0; gx < GRID; gx++) {
+            const idx = gz * GRID + gx;
+            const wx = (gx + 0.5) / GRID * WORLD;
+            const wz = (gz + 0.5) / GRID * WORLD;
+            ys[idx] = getTerrainY(wx, wz);
+            rgbArr[idx * 3] = colData[idx * 4];
+            rgbArr[idx * 3 + 1] = colData[idx * 4 + 1];
+            rgbArr[idx * 3 + 2] = colData[idx * 4 + 2];
+          }
+        }
+
+        // Build TRUE cubic voxel mesh:
+        // - Normal terrain voxels extend down only as far as their lowest neighbor (min 1 cube thick)
+        // - Floating sky islands (jump > 28 blocks above neighbors!) stay FLOATING as crisp slabs with NO stretched pillar underneath!
+        const SEA_Y = 62;
+        const voxelGeo = new THREE.BoxGeometry(CELL * 1.005, 1, CELL * 1.005);
+        const voxelMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.0 });
+        const voxelMesh = new THREE.InstancedMesh(voxelGeo, voxelMat, GRID * GRID);
+        const dummy = new THREE.Object3D();
+        const tmpCol = new THREE.Color();
+
+        function buildVoxels() {
+          for (let gz = 0; gz < GRID; gz++) {
+            for (let gx = 0; gx < GRID; gx++) {
+              const idx = gz * GRID + gx;
+              const yTop = ys[idx];
+              // Check neighbors to distinguish cliffs vs floating islands
+              const nbrYs = [];
+              if (gx > 0) nbrYs.push(ys[idx - 1]);
+              if (gx < GRID - 1) nbrYs.push(ys[idx + 1]);
+              if (gz > 0) nbrYs.push(ys[idx - GRID]);
+              if (gz < GRID - 1) nbrYs.push(ys[idx + GRID]);
+              nbrYs.sort((a, b) => a - b);
+              const minNbr = nbrYs.length ? nbrYs[0] : yTop;
+              const medNbr = nbrYs.length ? nbrYs[Math.floor(nbrYs.length / 2)] : yTop;
+
+              // True 1:1 scene top height
+              const topS = ((yTop + 64) / 384 * 48) * reliefMult;
+              let hBlocks;
+              const isFloatingSpike = (yTop - medNbr) > 28 && yTop > 110;
+              if (isFloatingSpike) {
+                // Keep floating sky island / ship as a crisp floating slab (no ugly vertical pillar!)
+                hBlocks = Math.max(CELL * 1.4, 14 / 384 * 48 * reliefMult);
+              } else {
+                const drop = Math.max(0, yTop - minNbr);
+                // Solid stepped column down to lowest adjacent terrain (capped to avoid needle pillars)
+                const baseDrop = Math.min(drop + 4, 34);
+                hBlocks = Math.max(CELL * 0.9, baseDrop / 384 * 48 * reliefMult);
+              }
+
+              const sx = ((gx + 0.5) / GRID - 0.5) * SIZE;
+              const sz = ((gz + 0.5) / GRID - 0.5) * SIZE;
+              dummy.position.set(sx, topS - hBlocks / 2, sz);
+              dummy.scale.set(1, hBlocks, 1);
+              dummy.updateMatrix();
+              voxelMesh.setMatrixAt(idx, dummy.matrix);
+
+              tmpCol.setRGB(rgbArr[idx * 3] / 255, rgbArr[idx * 3 + 1] / 255, rgbArr[idx * 3 + 2] / 255, THREE.SRGBColorSpace);
+              voxelMesh.setColorAt(idx, tmpCol);
+            }
+          }
+          voxelMesh.instanceMatrix.needsUpdate = true;
+          if (voxelMesh.instanceColor) voxelMesh.instanceColor.needsUpdate = true;
+        }
+        scene.add(voxelMesh);
+
+        // Clean flat translucent water plane underneath floating islands so ocean never has holes!
+        const waterGeo = new THREE.PlaneGeometry(SIZE, SIZE);
+        waterGeo.rotateX(-Math.PI / 2);
+        const waterMat = new THREE.MeshStandardMaterial({ color: 0x2a69be, roughness: 0.35, metalness: 0.05 });
+        const waterPlane = new THREE.Mesh(waterGeo, waterMat);
+        waterPlane.position.y = ((SEA_Y + 64) / 384 * 48) * reliefMult - 0.25;
+        scene.add(waterPlane);
+
+        buildVoxels();
+
+        // Fixed POI beacons (End Portals + Spawn + Base)
+        const poiGroup = new THREE.Group();
+        scene.add(poiGroup);
+
+        function addBeacon(wx, wy, wz, colorHex, height = 85) {
+          const [sx, sy, sz] = toScene(wx, wy, wz);
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.6, 2.2, height, 8),
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 })
+          );
+          beam.position.set(sx, sy + height / 2, sz);
+          poiGroup.add(beam);
+          const orb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(5.5),
+            new THREE.MeshBasicMaterial({ color: colorHex })
+          );
+          orb.position.set(sx, sy + height + 6, sz);
+          poiGroup.add(orb);
+        }
+
+        function rebuildPois() {
+          poiGroup.clear();
+          if (!pois) return;
+          for (const p of pois.end_portals) addBeacon(p.x, getTerrainY(p.x, p.z), p.z, 0xc084fc, 95);
+          if (pois.spawn) addBeacon(pois.spawn.x, getTerrainY(pois.spawn.x, pois.spawn.z), pois.spawn.z, 0xfacc15, 75);
+        }
+
+        const markerGroup = new THREE.Group();
+        scene.add(markerGroup);
+
+        function rebuildMarkers() {
+          markerGroup.clear();
+          const pinGeo = new THREE.BoxGeometry(2.6, 2.6, 2.6);
+          const r2 = filterRadius * filterRadius;
+          for (const id of activeLayers) {
+            const arr = layerCache.get(id);
+            const meta = indexData.find(x => x.id === id);
+            if (!arr || !meta) continue;
+            const totalPts = Math.floor(arr.length / 3);
+            const useRad = radiusEnabled && filterRadius < 4100 && totalPts > 50000;
+            const pts = [];
+            const maxDraw = 12000;
+            const roughStep = (!useRad && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
+            for (let i = 0; i < totalPts; i += roughStep) {
+              const wx = arr[i * 3], wy = arr[i * 3 + 1], wz = arr[i * 3 + 2];
+              if (useRad) {
+                const dx = wx - camX, dz = wz - camZ;
+                if (dx * dx + dz * dz > r2) continue;
+              }
+              if (hiddenSet.size && hiddenSet.has(ptKey(id, wx, wy, wz))) continue;
+              pts.push(wx, wy, wz);
+              if (pts.length >= maxDraw * 3) break;
+            }
+            const count = Math.floor(pts.length / 3);
+            if (count === 0) continue;
+            const imesh = new THREE.InstancedMesh(pinGeo, new THREE.MeshBasicMaterial({ color: meta.color }), count);
+            const m4 = new THREE.Matrix4();
+            for (let k = 0; k < count; k++) {
+              const wx = pts[k * 3], wy = pts[k * 3 + 1], wz = pts[k * 3 + 2];
+              const ty = Math.max(wy, getTerrainY(wx, wz) + 8);
+              const [sx, sy, sz] = toScene(wx, ty, wz);
+              m4.makeTranslation(sx, sy, sz);
+              imesh.setMatrixAt(k, m4);
+            }
+            markerGroup.add(imesh);
+          }
+        }
+
+        function setRelief(val) {
+          reliefMult = val;
+          buildVoxels();
+          waterPlane.position.y = ((SEA_Y + 64) / 384 * 48) * reliefMult - 0.25;
+          rebuildPois();
+          rebuildMarkers();
+        }
+
+        function focus(wx, wz) {
+          const [sx, sy, sz] = toScene(wx, getTerrainY(wx, wz), wz);
+          controls.target.set(sx, sy, sz);
+          camera.position.set(sx + 80, sy + 180, sz + 210);
+          controls.update();
+        }
+
+        rebuildPois();
+        rebuildMarkers();
+
+        window.addEventListener("resize", () => {
+          const nw = glWrap.clientWidth || 1, nh = glWrap.clientHeight || 1;
+          camera.aspect = nw / nh;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh);
+        });
+
+        function animate() {
+          requestAnimationFrame(animate);
+          if (mode === "3d") {
+            controls.update();
+            renderer.render(scene, camera);
+          }
+        }
+        animate();
+
+        threeCtx = { rebuildMarkers, setRelief, focus, renderer, camera };
+        threeReady = true;
+      } catch (err) {
+        glWrap.innerHTML = `<div style="padding:80px 30px;color:#fca5a5;">Не удалось загрузить 3D-режим (нужен интернет для Three.js CDN): ${err.message}</div>`;
+      }
+      loadBadge.style.display = "none";
+      loadBadge.textContent = "Загрузка слоя...";
+    }
+
+    function ensureNetherMap() {
+      if (!netherImg.src) netherImg.src = "data/nether/nether_map.webp";
+    }
+    function ensureEndMap() {
+      if (!endImg.src) endImg.src = "data/end/end_overview.webp?v=2";
+    }
+
+    async function setDim(next) {
+      if (dim === next) return;
+      dim = next;
+      const isOW = dim === "overworld";
+      const isNether = dim === "nether";
+      const isEnd = dim === "end";
+      activeLayers = isNether ? netherActive : (isEnd ? endActive : owActive);
+      document.getElementById("btnDimOW").classList.toggle("active", isOW);
+      document.getElementById("btnDimNether").classList.toggle("active", isNether);
+      document.getElementById("btnDimEnd").classList.toggle("active", isEnd);
+      document.getElementById("owPortalsWrap").style.display = isOW ? "block" : "none";
+      document.getElementById("btnSlime").style.display = isOW ? "" : "none";
+      document.getElementById("btnFuture").style.display = isOW ? "" : "none";
+      document.getElementById("btnSpawnJump").style.display = isOW ? "" : "none";
+      document.getElementById("fogLegend").style.display = (isOW && showFuture) ? "flex" : "none";
+      document.getElementById("sbSub").textContent = isNether
+        ? "Ад 1024×1024 • Кластеры руд"
+        : (isEnd ? "Энд 8192×8192 • 1:1 тайлы" : "Карта 8192×8192 • 2D + 3D Порталы");
+      if (isNether) {
+        ensureNetherMap();
+      } else if (isEnd) {
+        ensureEndMap();
+      }
+      renderLayerList();
+      fitWorld();
+    }
+
+    document.getElementById("btnDimOW").addEventListener("click", () => setDim("overworld"));
+    document.getElementById("btnDimNether").addEventListener("click", () => setDim("nether"));
+    document.getElementById("btnDimEnd").addEventListener("click", () => setDim("end"));
+
+    // Mode switching removed (2D map + dedicated 3D End Portals page)
+    document.getElementById("btnToggleSidebar").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.toggle("collapsed");
+      setTimeout(resize2D, 30);
+    });
+    document.getElementById("btnCloseSidebar").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.add("collapsed");
+      setTimeout(resize2D, 30);
+    });
+    document.getElementById("btnZoomIn").addEventListener("click", () => { scale = Math.min(12, scale * 1.4); draw2D(); });
+    document.getElementById("btnZoomOut").addEventListener("click", () => { scale = Math.max(0.015, scale / 1.4); draw2D(); });
+    document.getElementById("btnFit").addEventListener("click", fitWorld);
+    document.getElementById("btnFitSide").addEventListener("click", fitWorld);
+    document.getElementById("radiusSlider").addEventListener("input", e => {
+      filterRadius = Number(e.target.value);
+      document.getElementById("radiusLabel").textContent = filterRadius >= 4100 ? "Весь" : `${filterRadius}м`;
+      draw2D();
+      if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+    });
+    document.getElementById("radiusEnabled").addEventListener("change", e => {
+      radiusEnabled = e.target.checked;
+      draw2D();
+      if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+    });
+    document.getElementById("searchInput").addEventListener("input", renderLayerList);
+    document.getElementById("btnClearLayers").addEventListener("click", () => {
+      activeLayers.clear();
+      renderLayerList();
+      draw2D();
+      if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+    });
+    document.getElementById("btnNearest").addEventListener("click", showNearest10);
+    document.getElementById("btnCloseNb").addEventListener("click", () => {
+      document.getElementById("nearestBox").style.display = "none";
+    });
+    document.getElementById("btnResetHidden").addEventListener("click", () => {
+      hiddenSet.clear();
+      saveHidden();
+      showToast("Скрытые точки восстановлены");
+      if (document.getElementById("nearestBox").style.display === "block") showNearest10();
+      draw2D();
+      if (threeReady && threeCtx) threeCtx.rebuildMarkers();
+    });
+      document.getElementById("btnGoto").addEventListener("click", () => {
+      const parts = document.getElementById("gotoInput").value.trim().split(/[\s,;]+/).map(Number);
+      if (parts.length >= 2 && !parts.some(Number.isNaN)) {
+        const tx = parts[0], tz = parts.length === 3 ? parts[2] : parts[1];
+        const ty = parts.length === 3 ? parts[1] : getTerrainY(tx, tz);
+        refCoords = { x: tx, y: ty, z: tz };
+        jumpTo(tx, tz, 1.1);
+      }
+    });
+    function renderRegionsList() {
+      const el = document.getElementById("rgList");
+      if (!el) return;
+      el.innerHTML = "";
+      if (!regionsData || !regionsData.length) {
+        el.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 2px;">Нет данных regions.json</div>`;
+        return;
+      }
+      const q = (document.getElementById("rgSearch")?.value || "").trim().toLowerCase();
+      const filtered = regionsData.filter(rg => {
+        if (!q) return true;
+        return (rg.name || "").toLowerCase().includes(q)
+          || (rg.owner || "").toLowerCase().includes(q)
+          || (rg.officers || "").toLowerCase().includes(q)
+          || (rg.members || "").toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        el.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 2px;">Ничего не найдено</div>`;
+        return;
+      }
+      for (const rg of filtered) {
+        const div = document.createElement("div");
+        div.className = "portal-item";
+        const wtag = rg.world === "the_nether" ? "Ад" : (rg.world === "the_end" ? "Энд" : "");
+        const ownerTxt = rg.owner ? rg.owner : "—";
+        div.innerHTML = `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b style="color:#fed7aa;">${rg.name}</b> <span style="color:var(--muted);font-size:10px;">${ownerTxt}${wtag ? " · " + wtag : ""}</span></span><span class="coords" style="color:#fdba74;font-size:10px;">${rg.x} ${rg.z}</span>`;
+        div.title = `${rg.name} | Владелец: ${ownerTxt}` + (rg.officers ? ` | Оф.: ${rg.officers}` : "") + (rg.members ? ` | Уч.: ${rg.members}` : "") + ` | ${rg.x} ${rg.y} ${rg.z}`;
+        div.addEventListener("click", async () => {
+          const targetDim = rg.world === "the_nether" ? "nether" : (rg.world === "the_end" ? "end" : "overworld");
+          if (dim !== targetDim) await setDim(targetDim);
+          jumpTo(rg.x, rg.z, Math.max(scale, 0.9));
+          copyCoords(rg.x, rg.y, rg.z);
+          if (window.innerWidth <= 720) {
+            document.getElementById("sidebar").classList.add("collapsed");
+            setTimeout(resize2D, 30);
+          }
+        });
+        el.appendChild(div);
+      }
+    }
+
+    document.getElementById("rgSearch").addEventListener("input", renderRegionsList);
+
+    document.getElementById("btnRegions").addEventListener("click", async e => {
+      showRegions = !showRegions;
+      e.currentTarget.classList.toggle("active", showRegions);
+      document.getElementById("regionsWrap").style.display = showRegions ? "block" : "none";
+      if (showRegions && !regionsData) {
+        try {
+          const res = await fetch("data/regions.json?t=" + Date.now());
+          regionsData = await res.json();
+          const btn = document.getElementById("btnRegions");
+          if (Array.isArray(regionsData)) btn.textContent = `Приваты (РГ: ${regionsData.length})`;
+        } catch (err) {
+          regionsData = [];
+          showToast("regions.json не найден");
+        }
+      }
+      if (showRegions) renderRegionsList();
+      draw2D();
+    });
+    document.getElementById("btnSlime").addEventListener("click", async e => {
+      showSlime = !showSlime;
+      e.currentTarget.classList.toggle("active", showSlime);
+      if (showSlime && !slimeMask) {
+        const res = await fetch("data/slime_512.bin");
+        slimeMask = new Uint8Array(await res.arrayBuffer());
+      }
+      draw2D();
+    });
+    document.getElementById("btnFuture").addEventListener("click", async e => {
+      showFuture = !showFuture;
+      e.currentTarget.classList.toggle("active", showFuture);
+      document.getElementById("fogLegend").style.display = showFuture ? "flex" : "none";
+      if (showFuture && !futureData) {
+        fogImg.onload = () => { fogLoaded = true; draw2D(); };
+        fogImg.src = "data/fog_32k.jpg";
+        const res = await fetch("data/future_structures.json");
+        futureData = await res.json();
+      }
+      if (showFuture) {
+        scale = Math.min(cv.width, cv.height) / 32768 * 0.96;
+        camX = 4096; camZ = 4096;
+      }
+      draw2D();
+    });
+    document.getElementById("btnShareLink").addEventListener("click", () => {
+      const x = Math.round(camX), z = Math.round(camZ);
+      const s = Number(scale.toFixed(2));
+      const url = `${location.origin}${location.pathname}?x=${x}&z=${z}&s=${s}`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast(`Ссылка скопирована: ${x}, ${z}`);
+    });
+    document.getElementById("gotoInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("btnGoto").click();
+    });
+    document.querySelectorAll("[data-jump]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [x, z] = btn.dataset.jump.split(",").map(Number);
+        jumpTo(x, z, 0.95);
+      });
+    });
+
+    function parseUrlCoords() {
+      const p = new URLSearchParams(location.search);
+      if (p.has("x") && p.has("z")) {
+        const x = Number(p.get("x")), z = Number(p.get("z"));
+        const y = p.has("y") ? Number(p.get("y")) : null;
+        const s = Number(p.get("s") || p.get("zoom") || "1.4");
+        if (!Number.isNaN(x) && !Number.isNaN(z)) {
+          return { x, y, z, s: (!Number.isNaN(s) && s >= 0.05 && s <= 12) ? s : 1.4 };
+        }
+      }
+      const raw = p.get("pos") || location.hash.replace(/^#/, "");
+      if (raw) {
+        const nums = raw.split(/[\s,;]+/).map(Number);
+        if (nums.length >= 2 && !nums.some(Number.isNaN)) {
+          if (nums.length >= 3) return { x: nums[0], y: nums[1], z: nums[2], s: 1.4 };
+          return { x: nums[0], y: null, z: nums[1], s: 1.4 };
+        }
+      }
+      return null;
+    }
+
+    // Boot
+    async function boot() {
+      // Collapse sidebar by default on narrow mobile screens so the full map is visible!
+      if (window.innerWidth <= 720) {
+        document.getElementById("sidebar").classList.add("collapsed");
+      }
+      resize2D();
+      window.addEventListener("resize", resize2D);
+
+      const initial = parseUrlCoords();
+      if (initial) {
+        camX = initial.x;
+        camZ = initial.z;
+        scale = initial.s;
+        if (location.search || location.hash) {
+          history.replaceState(null, "", location.pathname);
+        }
+      }
+
+      mapImg.onload = () => {
+        mapLoaded = true;
+        if (initial) draw2D(); else fitWorld();
+      };
+      mapImg.src = "data/map_overview.jpg";
+
+      // Load 1024x1024 heightmap into canvas for Y lookup + HQ 3D terrain
+      heightImg = new Image();
+      heightImg.onload = () => {
+        heightSize = heightImg.naturalWidth || 1024;
+        const hc = document.createElement("canvas");
+        hc.width = heightSize; hc.height = heightSize;
+        const hctx = hc.getContext("2d");
+        hctx.drawImage(heightImg, 0, 0);
+        const imgd = hctx.getImageData(0, 0, heightSize, heightSize).data;
+        heightPixels = new Uint8Array(heightSize * heightSize);
+        for (let i = 0; i < heightSize * heightSize; i++) heightPixels[i] = imgd[i * 4];
+      };
+      heightImg.src = "data/height_1024.png";
+
+      const [idxRes, poiRes] = await Promise.all([
+        fetch("data/index.json"),
+        fetch("data/pois.json"),
+      ]);
+      indexData = await idxRes.json();
+      pois = await poiRes.json();
+
+      renderPortalList();
+      renderLayerList();
+      draw2D();
+    }
+
+    boot();
+  </script>
+</body>
+</html>

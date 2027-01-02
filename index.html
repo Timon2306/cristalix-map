@@ -730,12 +730,19 @@
           ctx.lineWidth = isSparse ? 2 : 1;
         }
         let drawn = 0;
-        const maxDraw = 25000;
-        const roughStep = (!useRad && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
+        const maxDraw = 45000;
+        const isSortedX = !!meta.gz;
+        const roughStep = (!useRad && !isSortedX && totalPts > maxDraw) ? Math.ceil(totalPts / maxDraw) : 1;
         for (let idx = 0; idx < totalPts; idx += roughStep) {
           const i = idx * stride;
           const wx = arr[i], wy = arr[i + 1], wz = arr[i + 2];
-          if (wx < wxMin - 20 || wx > wxMax + 20 || wz < wzMin - 20 || wz > wzMax + 20) continue;
+          if (isSortedX) {
+            if (wx < wxMin - 20) continue;
+            if (wx > wxMax + 20) break;
+          } else if (wx < wxMin - 20 || wx > wxMax + 20) {
+            continue;
+          }
+          if (wz < wzMin - 20 || wz > wzMax + 20) continue;
           if (useRad) {
             const dx = wx - camX, dz = wz - camZ;
             if (dx * dx + dz * dz > r2) continue;
@@ -957,10 +964,17 @@
         const stride = meta.cluster ? 4 : 3;
         const totalPts = Math.floor(arr.length / stride);
         const useRad = radiusEnabled && filterRadius < 4100 && totalPts > 50000;
+        const isSortedX = !!meta.gz;
         for (let i = 0; i < totalPts; i++) {
           const o = i * stride;
           const wx = arr[o], wy = arr[o + 1], wz = arr[o + 2];
-          if (Math.abs(wx - wxM) > wRad || Math.abs(wz - wzM) > wRad) continue;
+          if (isSortedX) {
+            if (wx < wxM - wRad) continue;
+            if (wx > wxM + wRad) break;
+          } else if (Math.abs(wx - wxM) > wRad) {
+            continue;
+          }
+          if (Math.abs(wz - wzM) > wRad) continue;
           if (useRad) {
             const dxr = wx - camX, dzr = wz - camZ;
             if (dxr * dxr + dzr * dzr > r2) continue;
